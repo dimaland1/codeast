@@ -16,8 +16,15 @@ When LLMs analyze code, they typically read entire files. CodeAst extracts **onl
 
 ## Installation
 
+**macOS / Linux:**
 ```bash
 claude mcp add codeast npx codeast
+```
+
+**Windows:**
+```bash
+npm install -g codeast
+claude mcp add codeast codeast
 ```
 
 The analyzer binary is downloaded automatically on first run.
