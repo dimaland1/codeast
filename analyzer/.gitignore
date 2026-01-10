@@ -1,0 +1,16 @@
+# Rust
+target/
+**/*.rs.bk
+
+# Node
+node_modules/
+frontend/dist/
+frontend/node_modules/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Editor
+.vscode/
+*.swp

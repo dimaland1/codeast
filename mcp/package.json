@@ -1,0 +1,39 @@
+{
+  "name": "codeast",
+  "version": "1.0.0",
+  "description": "MCP server for code analysis - reduces context window usage by returning structured data",
+  "type": "module",
+  "bin": {
+    "codeast": "./dist/mcp/server.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/mcp/server.js",
+    "dev": "tsx src/mcp/server.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "claude",
+    "code-analysis",
+    "ast",
+    "tree-sitter"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dimaland1/codeast"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.2",
+    "simple-git": "^3.30.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.7",
+    "typescript": "^5.3"
+  }
+}

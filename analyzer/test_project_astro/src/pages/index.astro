@@ -1,0 +1,25 @@
+---
+// Frontmatter imports
+import Header from '../components/Header.astro';
+import { formatDate } from '../utils/helpers';
+import Layout from '../layouts/Layout.astro';
+
+const title = "Welcome";
+const date = formatDate(new Date());
+---
+
+<Layout title={title}>
+  <Header />
+  <main>
+    <h1>Welcome to Astro</h1>
+    <p>Today is {date}</p>
+  </main>
+</Layout>
+
+<script>
+  // Script imports
+  import { initAnalytics } from '../utils/analytics';
+  import type { Config } from '../types';
+
+  initAnalytics();
+</script>

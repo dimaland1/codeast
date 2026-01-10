@@ -1,0 +1,45 @@
+# Rust
+analyzer/target/
+**/*.rs.bk
+
+# Node/TypeScript
+node_modules/
+mcp/dist/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test coverage
+coverage/
+.nyc_output/
+
+
+# Debug outputs
+*.json
+!package.json
+!tsconfig.json
+!Cargo.lock

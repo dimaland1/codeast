@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeAst - MCP for Code Analysis</title>
+    <meta name="description" content="MCP server that reduces context window usage by returning structured data instead of raw files.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --bg: #fafafa;
+            --text: #1a1a1a;
+            --text-muted: #666;
+            --border: #e5e5e5;
+            --code-bg: #f5f5f5;
+            --accent: #2563eb;
+            --green: #16a34a;
+            --orange: #ea580c;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+
+        /* Header */
+        header {
+            padding: 80px 0 60px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        h1 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .tagline {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            margin-bottom: 24px;
+        }
+
+        .links {
+            display: flex;
+            gap: 24px;
+        }
+
+        .links a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .links a:hover {
+            text-decoration: underline;
+        }
+
+        /* Sections */
+        section {
+            padding: 48px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        section:last-of-type {
+            border-bottom: none;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 24px;
+            color: var(--text);
+        }
+
+        h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin: 24px 0 12px;
+        }
+
+        p {
+            margin-bottom: 16px;
+            color: var(--text-muted);
+        }
+
+        /* Code */
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            overflow-x: auto;
+            margin: 16px 0;
+        }
+
+        pre code {
+            background: none;
+            padding: 0;
+        }
+
+        /* Comparison table */
+        .comparison {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            margin: 24px 0;
+        }
+
+        .comparison-col {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        .comparison-col h4 {
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .comparison-col.bad h4 { color: var(--orange); }
+        .comparison-col.good h4 { color: var(--green); }
+
+        .comparison-col pre {
+            background: white;
+            margin: 0;
+        }
+
+        .tokens {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 12px;
+        }
+
+        /* Steps */
+        .steps {
+            counter-reset: step;
+        }
+
+        .step {
+            margin-bottom: 32px;
+            padding-left: 48px;
+            position: relative;
+        }
+
+        .step::before {
+            counter-increment: step;
+            content: counter(step);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 32px;
+            height: 32px;
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.875rem;
+        }
+
+        .step h3 {
+            margin-top: 0;
+        }
+
+        /* Languages */
+        .langs {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .lang {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        /* Footer */
+        footer {
+            padding: 48px 0;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+        }
+
+        footer a {
+            color: var(--text-muted);
+        }
+
+        @media (max-width: 640px) {
+            .comparison {
+                grid-template-columns: 1fr;
+            }
+
+            header {
+                padding: 48px 0 40px;
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>CodeAst</h1>
+            <p class="tagline">MCP server for code analysis. Returns structured data instead of raw files to reduce context window usage.</p>
+            <div class="links">
+                <a href="https://github.com/dimaland1/codeast">GitHub</a>
+                <a href="#install">Installation</a>
+                <a href="tools.html">Tools Reference</a>
+            </div>
+        </header>
+
+        <section id="why">
+            <h2>Why use this?</h2>
+            <p>When AI agents analyze code, they typically read entire files and grep through codebases. This fills up the context window quickly, especially on large projects.</p>
+            <p>CodeAst returns <strong>structured JSON</strong> with exactly the information needed. Same data, less tokens.</p>
+
+            <div class="comparison">
+                <div class="comparison-col bad">
+                    <h4><span>Without MCP</span></h4>
+                    <pre><code>Read("src/utils.ts")
+// Returns 500 lines of code
+// AI parses it to find functions</code></pre>
+                    <p class="tokens">~2000 tokens</p>
+                </div>
+                <div class="comparison-col good">
+                    <h4><span>With CodeAst</span></h4>
+                    <pre><code>get_symbols({ file: "src/utils.ts" })
+// Returns: { functions: [...], classes: [...] }</code></pre>
+                    <p class="tokens">~50 tokens</p>
+                </div>
+            </div>
+
+            <div class="comparison">
+                <div class="comparison-col bad">
+                    <h4><span>Without MCP</span></h4>
+                    <pre><code>Grep("calculateTotal")
+// Returns 50 matches with context
+// AI filters for actual callers</code></pre>
+                    <p class="tokens">~1500 tokens</p>
+                </div>
+                <div class="comparison-col good">
+                    <h4><span>With CodeAst</span></h4>
+                    <pre><code>get_callers({ functionName: "calculateTotal" })
+// Returns: { callers: [{file, line}] }</code></pre>
+                    <p class="tokens">~80 tokens</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="install">
+            <h2>Installation</h2>
+
+            <h3>Quick Install (recommended)</h3>
+            <pre><code>claude mcp add codeast npx codeast</code></pre>
+            <p>That's it. The analyzer binary is downloaded automatically on first run.</p>
+
+            <h3>Or run directly</h3>
+            <pre><code>npx codeast</code></pre>
+
+            <h3>Dev Setup</h3>
+            <p>If you want to build from source:</p>
+            <pre><code>git clone https://github.com/dimaland1/codeast.git
+cd codeast
+
+# Build Rust analyzer
+cd analyzer && cargo build --release
+
+# Build and run MCP server (auto-detects local binary)
+cd ../mcp && npm install && npm run build
+node dist/mcp/server.js</code></pre>
+
+            <h3>Verify</h3>
+            <p>In Claude Code, test with:</p>
+            <pre><code>status()  // Should return { ready: true }</code></pre>
+        </section>
+
+        <section id="tools">
+            <h2>Tools</h2>
+            <p>12 tools for code analysis:</p>
+            <pre><code>get_symbols      get_callers      get_calls        get_imports
+get_imported_by  get_complexity   get_cycles       get_duplicates
+get_file_info    search_files     run_tests        status</code></pre>
+            <p><a href="tools.html">View full documentation →</a></p>
+        </section>
+
+        <section id="languages">
+            <h2>Supported Languages</h2>
+            <div class="langs">
+                <span class="lang">JavaScript</span>
+                <span class="lang">TypeScript</span>
+                <span class="lang">Python</span>
+                <span class="lang">Rust</span>
+                <span class="lang">Astro</span>
+            </div>
+        </section>
+
+        <section id="architecture">
+            <h2>Architecture</h2>
+            <pre><code>Claude Code → MCP Server (Node.js) → Analyzer (Rust/tree-sitter)</code></pre>
+            <p>The analyzer binary is downloaded automatically on first run. No manual setup required.</p>
+        </section>
+
+        <footer>
+            <p>MIT License &middot; <a href="https://github.com/dimaland1/codeast">View on GitHub</a></p>
+        </footer>
+    </div>
+</body>
+</html>

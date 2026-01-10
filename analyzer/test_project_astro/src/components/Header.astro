@@ -1,0 +1,21 @@
+---
+// Header component
+import Logo from './Logo.astro';
+import { siteName } from '../config';
+import '../styles/header.css';
+---
+
+<header>
+  <Logo />
+  <nav>
+    <a href="/">Home</a>
+    <a href="/about">About</a>
+  </nav>
+</header>
+
+<style>
+  header {
+    display: flex;
+    justify-content: space-between;
+  }
+</style>

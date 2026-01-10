@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tools Reference - CodeAst</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg: #fafafa;
+            --text: #1a1a1a;
+            --text-muted: #666;
+            --border: #e5e5e5;
+            --code-bg: #f5f5f5;
+            --accent: #2563eb;
+        }
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 0 24px;
+        }
+        header {
+            padding: 48px 0 32px;
+            border-bottom: 1px solid var(--border);
+        }
+        header a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.875rem;
+        }
+        header a:hover { text-decoration: underline; }
+        h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-top: 16px;
+        }
+        .tool {
+            padding: 32px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .tool:last-child { border-bottom: none; }
+        .tool-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--accent);
+        }
+        .tool-desc {
+            color: var(--text-muted);
+            margin: 8px 0 16px;
+        }
+        h3 {
+            font-size: 0.8rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            margin: 16px 0 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.875rem;
+        }
+        th, td {
+            text-align: left;
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+        }
+        th {
+            background: var(--code-bg);
+            font-weight: 500;
+        }
+        td code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px;
+            overflow-x: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+        }
+        .required { color: #dc2626; }
+        .optional { color: var(--text-muted); }
+        footer {
+            padding: 32px 0;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="index.html">← Back to Home</a>
+            <h1>Tools Reference</h1>
+        </header>
+
+        <div class="tool">
+            <div class="tool-name">get_symbols</div>
+            <p class="tool-desc">List all functions, classes, and types in a file. Use this instead of reading the entire file.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file (relative to projectPath)</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "functions": [
+    { "name": "calculateTotal", "line": 15, "exported": true }
+  ],
+  "classes": [
+    { "name": "UserService", "line": 42, "exported": true }
+  ],
+  "types": [
+    { "name": "Config", "line": 5, "exported": true }
+  ]
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_callers</div>
+            <p class="tool-desc">Find all functions that call a specific function. Use before refactoring or renaming.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file containing the function</td></tr>
+                <tr><td><code>functionName</code></td><td>string</td><td class="required">Yes</td><td>Name of the function to find callers for</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "callers": [
+    { "file": "src/api.ts", "line": 42, "function": "handleRequest" },
+    { "file": "src/utils.ts", "line": 18, "function": "processData" }
+  ]
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_calls</div>
+            <p class="tool-desc">Get all functions called by a specific function. Useful for understanding execution flow.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file containing the function</td></tr>
+                <tr><td><code>functionName</code></td><td>string</td><td class="required">Yes</td><td>Name of the function to analyze</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "calls": ["fetchData", "validateInput", "logger.info", "db.query"]
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_imports</div>
+            <p class="tool-desc">Get imports of a file, separated by internal (project) and external (npm) dependencies.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "internal": ["./utils", "../components/Button", "./types"],
+  "external": ["react", "lodash", "@prisma/client"]
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_imported_by</div>
+            <p class="tool-desc">Find all files that import a given file. Use before moving or deleting a file.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "files": ["src/app.ts", "src/api/users.ts", "src/components/Header.tsx"]
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_complexity</div>
+            <p class="tool-desc">Get complexity metrics for a file or specific function. Cognitive > 30 suggests refactoring.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file</td></tr>
+                <tr><td><code>functionName</code></td><td>string</td><td class="optional">No</td><td>Specific function (omit for file-level)</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "cyclomatic": 12,
+  "cognitive": 8,
+  "nesting": 4,
+  "loc": 145
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_cycles</div>
+            <p class="tool-desc">Detect circular dependencies in the project.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="optional">No</td><td>Filter cycles involving this file</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "cycles": [
+    ["src/a.ts", "src/b.ts", "src/c.ts", "src/a.ts"]
+  ],
+  "count": 1
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_duplicates</div>
+            <p class="tool-desc">Find duplicated code blocks across the project.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="optional">No</td><td>Filter duplicates involving this file</td></tr>
+                <tr><td><code>limit</code></td><td>number</td><td class="optional">No</td><td>Max results (default: 20)</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "duplicates": [
+    {
+      "file1": "src/utils.ts",
+      "file2": "src/helpers.ts",
+      "line1": 10,
+      "line2": 25,
+      "similarity": 0.92,
+      "lines": 15
+    }
+  ],
+  "duplication_ratio": 0.08
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">get_file_info</div>
+            <p class="tool-desc">Quick overview of a file: imports, importers, and complexity.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>file</code></td><td>string</td><td class="required">Yes</td><td>Path to the file</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "imports": 5,
+  "importedBy": 23,
+  "avgComplexity": 4.2
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">search_files</div>
+            <p class="tool-desc">Search for files matching a glob pattern.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>pattern</code></td><td>string</td><td class="required">Yes</td><td>Glob pattern (e.g., "**/*.test.ts")</td></tr>
+                <tr><td><code>limit</code></td><td>number</td><td class="optional">No</td><td>Max results (default: 50)</td></tr>
+                <tr><td><code>projectPath</code></td><td>string</td><td class="required">Yes</td><td>Absolute path to the project</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "files": ["src/utils.test.ts", "src/api.test.ts"],
+  "total": 2,
+  "truncated": false
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">run_tests</div>
+            <p class="tool-desc">Run tests for a project. Auto-detects npm, cargo, or pytest.</p>
+
+            <h3>Parameters</h3>
+            <table>
+                <tr><th>Name</th><th>Type</th><th>Required</th><th>Description</th></tr>
+                <tr><td><code>path</code></td><td>string</td><td class="required">Yes</td><td>Path to the project</td></tr>
+                <tr><td><code>command</code></td><td>string</td><td class="optional">No</td><td>Custom test command</td></tr>
+                <tr><td><code>timeout</code></td><td>number</td><td class="optional">No</td><td>Timeout in seconds (default: 120)</td></tr>
+            </table>
+
+            <h3>Response</h3>
+            <pre>{
+  "success": true,
+  "command": "npm test",
+  "duration": "12.5s",
+  "stdout": "..."
+}</pre>
+        </div>
+
+        <div class="tool">
+            <div class="tool-name">status</div>
+            <p class="tool-desc">Check if the analyzer is running.</p>
+
+            <h3>Parameters</h3>
+            <p style="color: var(--text-muted); font-size: 0.875rem;">No parameters required.</p>
+
+            <h3>Response</h3>
+            <pre>{
+  "analyzer": { "status": "up" },
+  "ready": true
+}</pre>
+        </div>
+
+        <footer>
+            <a href="index.html">← Back to Home</a>
+        </footer>
+    </div>
+</body>
+</html>
