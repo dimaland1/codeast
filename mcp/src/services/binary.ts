@@ -1,8 +1,12 @@
 import { createWriteStream, existsSync, mkdirSync, chmodSync } from 'fs';
-import { join } from 'path';
+import { join, dirname } from 'path';
 import { Readable } from 'stream';
 import { finished } from 'stream/promises';
+import { fileURLToPath } from 'url';
 import os from 'os';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const GITHUB_REPO = 'dimaland1/codeast';
 const BINARY_NAME = 'codebase-analysis';

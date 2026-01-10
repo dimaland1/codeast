@@ -1,13 +1,14 @@
 {
   "name": "codeast",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "MCP server for code analysis - reduces context window usage by returning structured data",
   "type": "module",
   "bin": {
     "codeast": "./dist/mcp/server.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc",
