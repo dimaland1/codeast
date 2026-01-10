@@ -57,24 +57,46 @@ The analyzer binary is downloaded automatically on first run.
 
 ## Contributing
 
-This project is open source and welcomes contributions! Whether you're fixing bugs, adding features, or improving documentation, your help is appreciated.
+Contributions are welcome! Here's how to get started:
 
-### Getting Started
+### 1. Fork & Clone
 
 ```bash
-# Clone the repo
+# Fork the repo on GitHub, then clone your fork
 git clone https://github.com/YOUR_USERNAME/codeast.git
 cd codeast
+```
 
+### 2. Setup Dev Environment
+
+```bash
 # Build the Rust analyzer
 cd analyzer && cargo build --release
 
-# Build and run MCP server
+# Build and run MCP server (auto-detects local binary)
 cd ../mcp && npm install && npm run build
 node dist/mcp/server.js
 ```
 
-The MCP auto-detects the local binary in dev mode.
+### 3. Make Changes
+
+```bash
+# Create a branch for your feature/fix
+git checkout -b feature/my-feature
+
+# Make your changes, then commit
+git add .
+git commit -m "feat: Add my feature"
+```
+
+### 4. Open a Pull Request
+
+```bash
+# Push to your fork
+git push origin feature/my-feature
+
+# Then open a PR on GitHub: https://github.com/dimaland1/codeast/pulls
+```
 
 ### Areas for Contribution
 

@@ -241,6 +241,7 @@
             <div class="links">
                 <a href="https://github.com/dimaland1/codeast">GitHub</a>
                 <a href="#install">Installation</a>
+                <a href="#contributing">Contributing</a>
                 <a href="tools.html">Tools Reference</a>
             </div>
         </header>
@@ -286,28 +287,46 @@
         <section id="install">
             <h2>Installation</h2>
 
-            <h3>Quick Install (recommended)</h3>
+            <h3>macOS / Linux</h3>
             <pre><code>claude mcp add codeast npx codeast</code></pre>
-            <p>That's it. The analyzer binary is downloaded automatically on first run.</p>
 
-            <h3>Or run directly</h3>
-            <pre><code>npx codeast</code></pre>
+            <h3>Windows</h3>
+            <pre><code>npm install -g codeast
+claude mcp add codeast codeast</code></pre>
 
-            <h3>Dev Setup</h3>
-            <p>If you want to build from source:</p>
-            <pre><code>git clone https://github.com/dimaland1/codeast.git
-cd codeast
+            <p>The analyzer binary is downloaded automatically on first run.</p>
 
-# Build Rust analyzer
+        </section>
+
+        <section id="contributing">
+            <h2>Contributing</h2>
+            <p>Contributions are welcome! Here's how:</p>
+
+            <h3>1. Fork & Clone</h3>
+            <pre><code># Fork on GitHub, then clone your fork
+git clone https://github.com/YOUR_USERNAME/codeast.git
+cd codeast</code></pre>
+
+            <h3>2. Setup Dev Environment</h3>
+            <pre><code># Build Rust analyzer
 cd analyzer && cargo build --release
 
-# Build and run MCP server (auto-detects local binary)
+# Build MCP server (auto-detects local binary)
 cd ../mcp && npm install && npm run build
 node dist/mcp/server.js</code></pre>
 
-            <h3>Verify</h3>
-            <p>In Claude Code, test with:</p>
-            <pre><code>status()  // Should return { ready: true }</code></pre>
+            <h3>3. Make Changes</h3>
+            <pre><code># Create a branch
+git checkout -b feature/my-feature
+
+# Code, then commit
+git add .
+git commit -m "feat: Add my feature"</code></pre>
+
+            <h3>4. Open a Pull Request</h3>
+            <pre><code># Push to your fork
+git push origin feature/my-feature</code></pre>
+            <p>Then open a PR at <a href="https://github.com/dimaland1/codeast/pulls">github.com/dimaland1/codeast/pulls</a></p>
         </section>
 
         <section id="tools">
