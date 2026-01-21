@@ -60,6 +60,14 @@ pub struct FunctionSymbol {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<Parameter>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_async: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decorators: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc_comment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub complexity: Option<ComplexityMetrics>,
 }
 
@@ -72,11 +80,29 @@ pub struct TypeSymbol {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct MethodSymbol {
+    pub name: String,
+    pub line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_static: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_async: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<Parameter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct ClassSymbol {
     pub name: String,
     pub line: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exported: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub methods: Vec<MethodSymbol>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decorators: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -122,6 +148,17 @@ const JS_SYMBOLS_QUERY: &str = r#"
 (export_statement
   declaration: (function_declaration
     name: (identifier) @exported_function))
+
+; Export default function declarations
+(export_statement
+  "default"
+  declaration: (function_declaration
+    name: (identifier) @default_function))
+
+; Export default arrow/function expressions
+(export_statement
+  "default"
+  (identifier) @default_variable)
 
 ; Non-exported function declarations
 (function_declaration
@@ -172,9 +209,20 @@ const JS_CLASS_QUERY: &str = r#"
   declaration: (class_declaration
     name: (_) @exported_class))
 
+; Export default class declarations
+(export_statement
+  "default"
+  declaration: (class_declaration
+    name: (_) @default_class))
+
 ; Non-exported class declarations
 (class_declaration
   name: (_) @class) @class_node
+
+; Class with body for method extraction
+(class_declaration
+  name: (_) @class_with_methods
+  body: (class_body) @class_body_node)
 "#;
 
 fn get_js_language_for_extension(ext: &str) -> Option<Language> {
@@ -271,6 +319,251 @@ fn is_arrow_or_function_expression(node: tree_sitter::Node) -> bool {
     false
 }
 
+/// Find the arrow function or function expression node from a variable identifier
+fn find_arrow_function_node(node: tree_sitter::Node) -> Option<tree_sitter::Node> {
+    if let Some(parent) = node.parent() {
+        if parent.kind() == "variable_declarator" {
+            for i in 0..parent.child_count() {
+                if let Some(child) = parent.child(i) {
+                    if matches!(child.kind(), "arrow_function" | "function_expression" | "function") {
+                        return Some(child);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Extract parameters from a function node
+fn extract_js_parameters(node: tree_sitter::Node, source_bytes: &[u8]) -> Vec<Parameter> {
+    let mut parameters = Vec::new();
+
+    // Look for formal_parameters or parameters node
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i) {
+            if matches!(child.kind(), "formal_parameters" | "parameters") {
+                // Iterate through parameter children
+                for j in 0..child.child_count() {
+                    if let Some(param_node) = child.child(j) {
+                        match param_node.kind() {
+                            "required_parameter" | "optional_parameter" => {
+                                // Extract parameter name and type
+                                let mut name = None;
+                                let mut param_type = None;
+
+                                for k in 0..param_node.child_count() {
+                                    if let Some(sub_node) = param_node.child(k) {
+                                        match sub_node.kind() {
+                                            "identifier" if name.is_none() => {
+                                                name = sub_node.utf8_text(source_bytes).ok().map(|s| s.to_string());
+                                            }
+                                            "type_annotation" => {
+                                                param_type = sub_node.utf8_text(source_bytes).ok().map(|s| s.trim_start_matches(':').trim().to_string());
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                }
+
+                                if let Some(n) = name {
+                                    parameters.push(Parameter { name: n, param_type });
+                                }
+                            }
+                            "identifier" => {
+                                // Simple parameter without type annotation
+                                if let Ok(name) = param_node.utf8_text(source_bytes) {
+                                    parameters.push(Parameter {
+                                        name: name.to_string(),
+                                        param_type: None,
+                                    });
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    parameters
+}
+
+/// Extract return type from a function node (TypeScript)
+fn extract_js_return_type(node: tree_sitter::Node, source_bytes: &[u8]) -> Option<String> {
+    // Look for type_annotation after the parameters
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i) {
+            if child.kind() == "type_annotation" {
+                // Check if this is after the parameters (not a parameter type)
+                if let Some(prev) = node.child(i.saturating_sub(1)) {
+                    if matches!(prev.kind(), "formal_parameters" | "parameters") {
+                        return child.utf8_text(source_bytes)
+                            .ok()
+                            .map(|s| s.trim_start_matches(':').trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Check if a function is async
+fn is_js_async_function(node: tree_sitter::Node, source_bytes: &[u8]) -> bool {
+    // Check if the function or its parent has an "async" keyword
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i) {
+            if child.kind() == "async" || child.utf8_text(source_bytes).ok() == Some("async") {
+                return true;
+            }
+        }
+    }
+
+    // Check parent for async keyword (for arrow functions assigned to variables)
+    if let Some(parent) = node.parent() {
+        for i in 0..parent.child_count() {
+            if let Some(child) = parent.child(i) {
+                if child.kind() == "async" || child.utf8_text(source_bytes).ok() == Some("async") {
+                    return true;
+                }
+            }
+        }
+    }
+
+    false
+}
+
+/// Extract JSDoc comment preceding a node
+fn extract_jsdoc_comment(node: tree_sitter::Node, source_bytes: &[u8]) -> Option<String> {
+    // Look for comment nodes before this node
+    if let Some(parent) = node.parent() {
+        let node_index = (0..parent.child_count())
+            .find(|&i| parent.child(i).map_or(false, |c| c.id() == node.id()))?;
+
+        // Check previous siblings for comments
+        for i in (0..node_index).rev() {
+            if let Some(prev) = parent.child(i) {
+                if prev.kind() == "comment" {
+                    if let Ok(text) = prev.utf8_text(source_bytes) {
+                        // Only extract JSDoc style comments (/** ... */)
+                        if text.starts_with("/**") && text.ends_with("*/") {
+                            return Some(text.to_string());
+                        }
+                    }
+                }
+                // Stop at non-comment nodes (but skip whitespace)
+                if prev.kind() != "comment" && !prev.utf8_text(source_bytes).map_or(false, |t| t.trim().is_empty()) {
+                    break;
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Extract TypeScript decorators from a function/class node
+fn extract_ts_decorators(node: tree_sitter::Node, source_bytes: &[u8]) -> Vec<String> {
+    let mut decorators = Vec::new();
+
+    // Check if parent is a decorated_definition
+    if let Some(parent) = node.parent() {
+        if parent.kind() == "decorated_definition" || parent.kind() == "class_declaration" {
+            // Look for decorator children in parent or grandparent
+            let check_node = if parent.kind() == "decorated_definition" {
+                parent
+            } else if let Some(gp) = parent.parent() {
+                if gp.kind() == "decorated_definition" {
+                    gp
+                } else {
+                    parent
+                }
+            } else {
+                parent
+            };
+
+            for i in 0..check_node.child_count() {
+                if let Some(child) = check_node.child(i) {
+                    if child.kind() == "decorator" {
+                        if let Ok(text) = child.utf8_text(source_bytes) {
+                            decorators.push(text.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    decorators
+}
+
+/// Extract methods from a class body node
+fn extract_class_methods(class_node: tree_sitter::Node, source_bytes: &[u8]) -> Vec<MethodSymbol> {
+    let mut methods = Vec::new();
+
+    // Find the class_body child
+    for i in 0..class_node.child_count() {
+        if let Some(body) = class_node.child(i) {
+            if body.kind() == "class_body" {
+                // Iterate through class body children
+                for j in 0..body.child_count() {
+                    if let Some(member) = body.child(j) {
+                        if member.kind() == "method_definition" {
+                            // Extract method details
+                            let mut name = None;
+                            let mut is_static = false;
+                            let mut is_async = false;
+                            let mut parameters = Vec::new();
+
+                            for k in 0..member.child_count() {
+                                if let Some(child) = member.child(k) {
+                                    match child.kind() {
+                                        "property_identifier" | "identifier" => {
+                                            if name.is_none() {
+                                                name = child.utf8_text(source_bytes).ok().map(|s| s.to_string());
+                                            }
+                                        }
+                                        "static" => {
+                                            is_static = true;
+                                        }
+                                        "async" => {
+                                            is_async = true;
+                                        }
+                                        "formal_parameters" => {
+                                            parameters = extract_js_parameters(member, source_bytes);
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+
+                            // Extract return type if present
+                            let return_type = extract_js_return_type(member, source_bytes);
+
+                            if let Some(method_name) = name {
+                                let line = member.start_position().row + 1;
+                                methods.push(MethodSymbol {
+                                    name: method_name,
+                                    line,
+                                    is_static: if is_static { Some(true) } else { None },
+                                    is_async: if is_async { Some(true) } else { None },
+                                    parameters,
+                                    return_type,
+                                });
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    methods
+}
+
 fn process_js_query(
     query: &Query,
     cursor: &mut QueryCursor,
@@ -293,39 +586,74 @@ fn process_js_query(
 
             match capture_name.as_str() {
                 "exported_function" => {
+                    // Find the parent function_declaration node to extract detailed info
+                    let func_node = node.parent().unwrap_or(node);
+                    let parameters = extract_js_parameters(func_node, source_bytes);
+                    let return_type = extract_js_return_type(func_node, source_bytes);
+                    let is_async = is_js_async_function(func_node, source_bytes);
+                    let decorators = extract_ts_decorators(func_node, source_bytes);
+                    let doc_comment = extract_jsdoc_comment(func_node, source_bytes);
+
                     symbols.functions.push(FunctionSymbol {
                         name,
                         line,
                         exported: Some(true),
                         public: None,
                         calls: Vec::new(),
-                        parameters: Vec::new(),
+                        parameters,
+                        return_type,
+                        is_async: if is_async { Some(true) } else { None },
+                        decorators,
+                        doc_comment,
                         complexity: None,
                     });
                 }
                 "function" => {
                     // Check if this is inside an export statement
                     if !exported_nodes.contains(&(line - 1)) {
+                        let func_node = node.parent().unwrap_or(node);
+                        let parameters = extract_js_parameters(func_node, source_bytes);
+                        let return_type = extract_js_return_type(func_node, source_bytes);
+                        let is_async = is_js_async_function(func_node, source_bytes);
+                        let decorators = extract_ts_decorators(func_node, source_bytes);
+                        let doc_comment = extract_jsdoc_comment(func_node, source_bytes);
+
                         symbols.functions.push(FunctionSymbol {
                             name,
                             line,
                             exported: Some(false),
                             public: None,
                             calls: Vec::new(),
-                            parameters: Vec::new(),
+                            parameters,
+                            return_type,
+                            is_async: if is_async { Some(true) } else { None },
+                            decorators,
+                            doc_comment,
                             complexity: None,
                         });
                     }
                 }
                 "exported_variable" => {
                     if is_arrow_or_function_expression(node) {
+                        // For arrow functions, find the arrow_function node
+                        let func_node = find_arrow_function_node(node).unwrap_or(node);
+                        let parameters = extract_js_parameters(func_node, source_bytes);
+                        let return_type = extract_js_return_type(func_node, source_bytes);
+                        let is_async = is_js_async_function(func_node, source_bytes);
+                        let decorators = extract_ts_decorators(func_node, source_bytes);
+                        let doc_comment = extract_jsdoc_comment(node.parent().unwrap_or(node), source_bytes);
+
                         symbols.functions.push(FunctionSymbol {
                             name,
                             line,
                             exported: Some(true),
                             public: None,
                             calls: Vec::new(),
-                            parameters: Vec::new(),
+                            parameters,
+                            return_type,
+                            is_async: if is_async { Some(true) } else { None },
+                            decorators,
+                            doc_comment,
                             complexity: None,
                         });
                     } else {
@@ -349,13 +677,24 @@ fn process_js_query(
 
                     if is_top_level && !exported_nodes.contains(&(line - 1)) {
                         if is_arrow_or_function_expression(node) {
+                            let func_node = find_arrow_function_node(node).unwrap_or(node);
+                            let parameters = extract_js_parameters(func_node, source_bytes);
+                            let return_type = extract_js_return_type(func_node, source_bytes);
+                            let is_async = is_js_async_function(func_node, source_bytes);
+                            let decorators = extract_ts_decorators(func_node, source_bytes);
+                            let doc_comment = extract_jsdoc_comment(node.parent().unwrap_or(node), source_bytes);
+
                             symbols.functions.push(FunctionSymbol {
                                 name,
                                 line,
                                 exported: Some(false),
                                 public: None,
                                 calls: Vec::new(),
-                                parameters: Vec::new(),
+                                parameters,
+                                return_type,
+                                is_async: if is_async { Some(true) } else { None },
+                                decorators,
+                                doc_comment,
                                 complexity: None,
                             });
                         } else {
@@ -366,6 +705,37 @@ fn process_js_query(
                             });
                         }
                     }
+                }
+                "default_function" => {
+                    let func_node = node.parent().unwrap_or(node);
+                    let parameters = extract_js_parameters(func_node, source_bytes);
+                    let return_type = extract_js_return_type(func_node, source_bytes);
+                    let is_async = is_js_async_function(func_node, source_bytes);
+                    let decorators = extract_ts_decorators(func_node, source_bytes);
+                    let doc_comment = extract_jsdoc_comment(func_node, source_bytes);
+
+                    symbols.functions.push(FunctionSymbol {
+                        name,
+                        line,
+                        exported: Some(true), // export default is exported
+                        public: None,
+                        calls: Vec::new(),
+                        parameters,
+                        return_type,
+                        is_async: if is_async { Some(true) } else { None },
+                        decorators,
+                        doc_comment,
+                        complexity: None,
+                    });
+                }
+                "default_variable" => {
+                    // This could be a function or a regular variable
+                    // For now, treat as a variable (could be improved)
+                    symbols.variables.push(VariableSymbol {
+                        name,
+                        line,
+                        exported: Some(true),
+                    });
                 }
                 "exported_interface" | "exported_type" => {
                     symbols.types.push(TypeSymbol {
@@ -420,12 +790,13 @@ fn process_js_class_query(
     use anyhow::Context;
 
     let mut exported_lines: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut class_nodes: std::collections::HashMap<usize, tree_sitter::Node> = std::collections::HashMap::new();
 
     // First pass: collect exported class lines
     for match_ in cursor.matches(&query, tree.root_node(), source_bytes) {
         for capture in match_.captures {
             let capture_name = &query.capture_names()[capture.index as usize];
-            if capture_name.as_str() == "exported_class" {
+            if capture_name.as_str() == "exported_class" || capture_name.as_str() == "default_class" {
                 let node = capture.node;
                 let name = node
                     .utf8_text(source_bytes)
@@ -433,11 +804,19 @@ fn process_js_class_query(
                     .to_string();
                 let line = node.start_position().row + 1;
 
+                // Find the parent class_declaration node
+                let class_node = node.parent().unwrap_or(node);
+                let methods = extract_class_methods(class_node, source_bytes);
+                let decorators = extract_ts_decorators(class_node, source_bytes);
+
                 exported_lines.insert(line);
+                class_nodes.insert(line, class_node);
                 symbols.classes.push(ClassSymbol {
                     name,
                     line,
                     exported: Some(true),
+                    methods,
+                    decorators,
                 });
             }
         }
@@ -460,10 +839,16 @@ fn process_js_class_query(
 
                 // Only add if not already added as exported
                 if !exported_lines.contains(&line) {
+                    let class_node = node.parent().unwrap_or(node);
+                    let methods = extract_class_methods(class_node, source_bytes);
+                    let decorators = extract_ts_decorators(class_node, source_bytes);
+
                     symbols.classes.push(ClassSymbol {
                         name,
                         line,
                         exported: Some(false),
+                        methods,
+                        decorators,
                     });
                 }
             }
@@ -624,6 +1009,10 @@ pub fn extract_rust_symbols_from_source(source_code: &str) -> Result<FileSymbols
                             public: Some(true),
                             calls: Vec::new(),
                             parameters: Vec::new(),
+                            return_type: None,
+                            is_async: None,
+                            decorators: Vec::new(),
+                            doc_comment: None,
                             complexity: None,
                         });
                     }
@@ -640,6 +1029,10 @@ pub fn extract_rust_symbols_from_source(source_code: &str) -> Result<FileSymbols
                             public: Some(false),
                             calls: Vec::new(),
                             parameters: Vec::new(),
+                            return_type: None,
+                            is_async: None,
+                            decorators: Vec::new(),
+                            doc_comment: None,
                             complexity: None,
                         });
                     }
@@ -661,6 +1054,10 @@ pub fn extract_rust_symbols_from_source(source_code: &str) -> Result<FileSymbols
                             public: Some(false),
                             calls: Vec::new(),
                             parameters: Vec::new(),
+                            return_type: None,
+                            is_async: None,
+                            decorators: Vec::new(),
+                            doc_comment: None,
                             complexity: None,
                         });
                     }
@@ -682,6 +1079,10 @@ pub fn extract_rust_symbols_from_source(source_code: &str) -> Result<FileSymbols
                             public: Some(true),
                             calls: Vec::new(),
                             parameters: Vec::new(),
+                            return_type: None,
+                            is_async: None,
+                            decorators: Vec::new(),
+                            doc_comment: None,
                             complexity: None,
                         });
                     }
@@ -800,12 +1201,196 @@ const PYTHON_SYMBOLS_QUERY: &str = r#"
   name: (identifier) @class
   body: (block) @class_body) @class_node
 
-; Decorated definitions
+; Decorated function definitions
 (decorated_definition
-  (decorator) @decorator
+  (decorator)+ @decorator
   definition: (function_definition
     name: (identifier) @decorated_function))
+
+; Decorated class definitions
+(decorated_definition
+  (decorator)+ @decorator
+  definition: (class_definition
+    name: (identifier) @decorated_class))
 "#;
+
+/// Extract parameters from a Python function node
+fn extract_python_parameters(node: tree_sitter::Node, source_bytes: &[u8]) -> Vec<Parameter> {
+    let mut parameters = Vec::new();
+
+    // Find the parameters node
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i) {
+            if child.kind() == "parameters" {
+                // Iterate through parameter children
+                for j in 0..child.child_count() {
+                    if let Some(param_node) = child.child(j) {
+                        match param_node.kind() {
+                            "identifier" => {
+                                // Simple parameter
+                                if let Ok(name) = param_node.utf8_text(source_bytes) {
+                                    // Skip 'self' and 'cls' as they're implicit
+                                    if name != "self" && name != "cls" {
+                                        parameters.push(Parameter {
+                                            name: name.to_string(),
+                                            param_type: None,
+                                        });
+                                    }
+                                }
+                            }
+                            "typed_parameter" | "default_parameter" => {
+                                // Parameter with type annotation or default value
+                                let mut name = None;
+                                let mut param_type = None;
+
+                                for k in 0..param_node.child_count() {
+                                    if let Some(sub_node) = param_node.child(k) {
+                                        match sub_node.kind() {
+                                            "identifier" if name.is_none() => {
+                                                name = sub_node.utf8_text(source_bytes).ok().map(|s| s.to_string());
+                                            }
+                                            "type" => {
+                                                param_type = sub_node.utf8_text(source_bytes).ok().map(|s| s.to_string());
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                }
+
+                                if let Some(n) = name {
+                                    if n != "self" && n != "cls" {
+                                        parameters.push(Parameter { name: n, param_type });
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    parameters
+}
+
+/// Extract decorators from a decorated_definition node
+fn extract_python_decorators(node: tree_sitter::Node, source_bytes: &[u8]) -> Vec<String> {
+    let mut decorators = Vec::new();
+
+    // Check if this node is inside a decorated_definition
+    if let Some(parent) = node.parent() {
+        if parent.kind() == "decorated_definition" {
+            for i in 0..parent.child_count() {
+                if let Some(child) = parent.child(i) {
+                    if child.kind() == "decorator" {
+                        if let Ok(text) = child.utf8_text(source_bytes) {
+                            decorators.push(text.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    decorators
+}
+
+/// Check if a Python function is async
+fn is_python_async_function(node: tree_sitter::Node, source_bytes: &[u8]) -> bool {
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i) {
+            if child.kind() == "async" || child.utf8_text(source_bytes).ok() == Some("async") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Extract methods from a Python class body
+fn extract_python_class_methods(class_node: tree_sitter::Node, source_bytes: &[u8]) -> Vec<MethodSymbol> {
+    let mut methods = Vec::new();
+
+    // Find the class body
+    for i in 0..class_node.child_count() {
+        if let Some(body) = class_node.child(i) {
+            if body.kind() == "block" {
+                // Iterate through class body children
+                for j in 0..body.child_count() {
+                    if let Some(member) = body.child(j) {
+                        let mut func_node = None;
+                        let mut is_decorated = false;
+
+                        // Check if it's a decorated function or plain function
+                        if member.kind() == "decorated_definition" {
+                            is_decorated = true;
+                            // Find the function_definition inside
+                            for k in 0..member.child_count() {
+                                if let Some(child) = member.child(k) {
+                                    if child.kind() == "function_definition" {
+                                        func_node = Some(child);
+                                        break;
+                                    }
+                                }
+                            }
+                        } else if member.kind() == "function_definition" {
+                            func_node = Some(member);
+                        }
+
+                        if let Some(func) = func_node {
+                            // Extract method details
+                            let mut name = None;
+                            let is_async = is_python_async_function(func, source_bytes);
+                            let mut parameters = Vec::new();
+
+                            for k in 0..func.child_count() {
+                                if let Some(child) = func.child(k) {
+                                    match child.kind() {
+                                        "identifier" => {
+                                            if name.is_none() {
+                                                name = child.utf8_text(source_bytes).ok().map(|s| s.to_string());
+                                            }
+                                        }
+                                        "parameters" => {
+                                            parameters = extract_python_parameters(func, source_bytes);
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+
+                            if let Some(method_name) = name {
+                                let line = func.start_position().row + 1;
+
+                                // Determine if static method by checking decorators
+                                let is_static = if is_decorated {
+                                    let decorators = extract_python_decorators(func, source_bytes);
+                                    decorators.iter().any(|d| d.contains("staticmethod"))
+                                } else {
+                                    false
+                                };
+
+                                methods.push(MethodSymbol {
+                                    name: method_name,
+                                    line,
+                                    is_static: if is_static { Some(true) } else { None },
+                                    is_async: if is_async { Some(true) } else { None },
+                                    parameters,
+                                    return_type: None, // Python doesn't always have return type annotations
+                                });
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    methods
+}
 
 pub fn extract_python_symbols(file_path: &Path) -> Result<FileSymbols> {
     let source_code = fs::read_to_string(file_path)
@@ -851,28 +1436,49 @@ pub fn extract_python_symbols_from_source(source_code: &str) -> Result<FileSymbo
                     let key = (name.clone(), line);
                     if !seen_functions.contains(&key) {
                         seen_functions.insert(key);
+
+                        // Find the function_definition node
+                        let func_node = node.parent().unwrap_or(node);
+
                         // In Python, functions starting with _ are private by convention
                         let is_public = !name.starts_with('_') || name.starts_with("__") && name.ends_with("__");
+                        let parameters = extract_python_parameters(func_node, source_bytes);
+                        let is_async = is_python_async_function(func_node, source_bytes);
+                        let decorators = extract_python_decorators(func_node, source_bytes);
+
                         symbols.functions.push(FunctionSymbol {
                             name,
                             line,
                             exported: Some(is_public),
                             public: Some(is_public),
                             calls: Vec::new(),
-                            parameters: Vec::new(),
+                            parameters,
+                            return_type: None,
+                            is_async: if is_async { Some(true) } else { None },
+                            decorators,
+                            doc_comment: None,
                             complexity: None,
                         });
                     }
                 }
-                "class" => {
+                "class" | "decorated_class" => {
                     let key = (name.clone(), line);
                     if !seen_classes.contains(&key) {
                         seen_classes.insert(key);
+
+                        // Find the class_definition node
+                        let class_node = node.parent().unwrap_or(node);
+
                         let is_public = !name.starts_with('_');
+                        let methods = extract_python_class_methods(class_node, source_bytes);
+                        let decorators = extract_python_decorators(class_node, source_bytes);
+
                         symbols.classes.push(ClassSymbol {
                             name,
                             line,
                             exported: Some(is_public),
+                            methods,
+                            decorators,
                         });
                     }
                 }
@@ -922,6 +1528,10 @@ pub fn extract_python_symbols_with_calls_from_source(source_code: &str) -> Resul
             public: None,
             calls: top_level_calls,
             parameters: Vec::new(),
+            return_type: None,
+            is_async: None,
+            decorators: Vec::new(),
+            doc_comment: None,
             complexity: None,
         });
     }
@@ -1351,6 +1961,10 @@ pub fn extract_js_symbols_with_calls_from_source(source_code: &str, language: La
             public: None,
             calls: top_level_calls,
             parameters: Vec::new(),
+            return_type: None,
+            is_async: None,
+            decorators: Vec::new(),
+            doc_comment: None,
             complexity: None,
         });
     }

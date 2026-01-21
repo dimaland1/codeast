@@ -98,38 +98,65 @@ git push origin feature/my-feature
 # Then open a PR on GitHub: https://github.com/dimaland1/codeast/pulls
 ```
 
+## Enhanced Symbol Analysis
+
+CodeAst now provides rich symbol information with comprehensive metadata:
+
+**Function Symbols Include:**
+- ✅ Function name and location
+- ✅ Export/visibility status (including `export default`)
+- ✅ Full parameter list with TypeScript types
+- ✅ Return type annotations (TypeScript)
+- ✅ Async/await detection
+- ✅ Decorators (`@Controller`, `@Injectable`, etc.)
+- ✅ JSDoc/TSDoc comments
+- ✅ Complexity metrics
+- ✅ Call graph data
+
+**Class Symbols Include:**
+- ✅ Class name and location
+- ✅ Export status
+- ✅ All methods with full signatures
+- ✅ Method visibility (static, async)
+- ✅ Class decorators
+- ✅ Method parameters and return types
+
+**Language Support:**
+- JavaScript/TypeScript/JSX/TSX (with full TypeScript type extraction)
+- Python (with type hints and decorators)
+- Rust (with pub/visibility modifiers)
+
+---
+
+## Recent Improvements
+
+### v1.1.0 - Enhanced Analysis Features
+
+**🐛 Bug Fixes:**
+- Fixed `get_callers` to work with and without module prefixes (e.g., `Vec::push` and `push` both work)
+- Fixed JavaScript export detection by using TypeScript grammar (backward compatible)
+
+**✨ New Features:**
+- **Function Parameters**: Full extraction with names and TypeScript types
+- **Return Types**: TypeScript return type annotations
+- **Class Methods**: Complete method extraction with signatures, visibility, and async flags
+- **Export Default**: Proper detection of `export default` statements
+- **Decorators**: Support for TypeScript and Python decorators
+- **JSDoc/TSDoc**: Documentation comment extraction
+- **Async Detection**: Automatic identification of async functions and methods
+
+---
+
 ### Areas for Contribution
-
-#### Bugs to Fix
-
-| # | Bug | Impact |
-|---|-----|--------|
-| 1 | `get_callers` doesn't find without module prefix (`fn` vs `module::fn`) | Usability |
-| 2 | JS grammar doesn't detect exports (only TS works) | `.js` files |
-
-#### Missing Features
-
-| # | Feature | Description |
-|---|---------|-------------|
-| 1 | Function parameters | Extract params (name, type) from functions |
-| 2 | Return types | Extract return type from functions |
-| 3 | Class methods | `get_symbols` doesn't return methods |
-| 4 | Export default | `export default function` not detected |
-| 5 | Re-exports | `export { foo } from './bar'` not traced |
-| 6 | Decorators | `@Controller`, `@Injectable` (NestJS, Angular) |
-| 7 | JSDoc/TSDoc | Extract documentation comments |
-| 8 | Async detection | Mark if a function is async |
 
 #### MCP Improvements
 
 | # | Tool | Improvement |
 |---|------|-------------|
-| 1 | `get_callers` | Fuzzy match (without module prefix) |
-| 2 | `get_callers` | Add `recursive: true` param for call chain |
-| 3 | `get_symbols` | Add methods for classes |
-| 4 | `get_complexity` | Add maintainability index |
-| 5 | `search_code` | New tool for grep with context |
-| 6 | `get_dependencies` | Visualize dependency tree of a file |
+| 1 | `get_callers` | Add `recursive: true` param for call chain |
+| 2 | `get_complexity` | Add maintainability index |
+| 3 | `search_code` | New tool for grep with context |
+| 4 | `get_dependencies` | Visualize dependency tree of a file |
 
 #### Refactoring
 
