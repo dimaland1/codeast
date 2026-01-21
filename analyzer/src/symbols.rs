@@ -179,7 +179,9 @@ const JS_CLASS_QUERY: &str = r#"
 
 fn get_js_language_for_extension(ext: &str) -> Option<Language> {
     match ext {
-        "js" | "jsx" => Some(tree_sitter_javascript::language()),
+        // Use TypeScript grammar for plain JS files as it correctly detects exports
+        // and is backward compatible with JavaScript syntax
+        "js" | "jsx" => Some(tree_sitter_typescript::language_typescript()),
         "ts" => Some(tree_sitter_typescript::language_typescript()),
         "tsx" => Some(tree_sitter_typescript::language_tsx()),
         _ => None,

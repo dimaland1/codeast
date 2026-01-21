@@ -222,7 +222,35 @@ export async function queryImports(file: string, options: QueryOptions): Promise
 }
 
 /**
+ * Check if function names match (handles module prefixes)
+ * Examples:
+ *   matchesFunctionName("push", "Vec::push") -> true
+ *   matchesFunctionName("Vec::push", "push") -> true
+ *   matchesFunctionName("Vec::push", "Vec::push") -> true
+ */
+function matchesFunctionName(call: string, searchName: string): boolean {
+  // Exact match
+  if (call === searchName) return true;
+
+  // Strip module prefix from both and compare base names
+  const searchBase = searchName.split('::').pop() || searchName;
+  const callBase = call.split('::').pop() || call;
+
+  // Match base names (handles "method" matching "Type::method" or vice versa)
+  if (callBase === searchBase) return true;
+
+  // Match with prefix: search "method" should match calls to "Type::method"
+  if (call.endsWith(`::${searchName}`)) return true;
+
+  // Match without prefix: search "Type::method" should match calls to "method"
+  if (searchName.endsWith(`::${call}`)) return true;
+
+  return false;
+}
+
+/**
  * Get functions/locations that call a specific function
+ * Supports fuzzy matching with/without module prefixes (e.g., "fn" vs "module::fn")
  */
 export async function queryCallers(
   file: string,
@@ -237,7 +265,8 @@ export async function queryCallers(
     if (node.type !== 'file' || !node.symbols?.functions) continue;
 
     for (const func of node.symbols.functions as FunctionSymbol[]) {
-      if (func.calls?.includes(functionName)) {
+      // Check if any of the function's calls match the search name (with fuzzy matching)
+      if (func.calls?.some(call => matchesFunctionName(call, functionName))) {
         callers.push({
           file: node.id,
           line: func.line,
